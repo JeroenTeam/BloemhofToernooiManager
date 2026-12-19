@@ -131,7 +131,7 @@ main{padding:26px 0 96px}
 .trash{position:absolute;top:8px;right:8px;z-index:1;background:transparent;color:var(--mut);min-height:44px;min-width:44px;padding:0;display:grid;place-items:center;border-radius:10px}
 .trash:hover,.trash:focus-visible{color:#ff8a7a;background:rgba(255,138,122,.12)}
 .evc{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;background:var(--card);padding:16px;border-radius:14px;font-weight:400}
-.evc b{font-family:var(--hd);font-size:24px;font-weight:600;line-height:1.1}
+.evby{font-size:13px;color:var(--mut);margin-top:-2px}.evc b{font-family:var(--hd);font-size:24px;font-weight:600;line-height:1.1}
 .tag{font-size:13px;font-weight:600;color:var(--on);background:var(--acc);padding:2px 9px;border-radius:99px}
 .tag.c{background:transparent;color:var(--acc);box-shadow:inset 0 0 0 1.5px var(--acc)}
 .prog{display:block;width:100%;height:8px;background:var(--line);border-radius:9px;overflow:hidden;margin-top:4px}
@@ -505,6 +505,38 @@ body.guest .trash,body.nodel .trash{display:none!important}body.nonew [data-a=ne
 <div id="who" hidden></div>
 
 
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+/* Online opslag via Firebase: gedeeld tussen alle apparaten */
+(function(){
+  const cfg={apiKey:"AIzaSyAtwfJS3z-73x3FVPPq-9p6Y9tmw4L1TI4",authDomain:"toernooi-manager.firebaseapp.com",projectId:"toernooi-manager",storageBucket:"toernooi-manager.firebasestorage.app",messagingSenderId:"736161439067",appId:"1:736161439067:web:28405e52f631fd6e4cce7e"};
+  if(window.claude||!window.firebase)return;
+  window.__fbdb=(async()=>{
+    firebase.initializeApp(cfg);
+    const fs=firebase.firestore();
+    try{fs.settings({ignoreUndefinedProperties:true,merge:true})}catch(e){}
+    try{await fs.enablePersistence({synchronizeTabs:true})}catch(e){}
+    const auth=firebase.auth();
+    let u=await new Promise(res=>{const off=auth.onAuthStateChanged(x=>{off();res(x)})});
+    if(!u)u=(await auth.signInAnonymously()).user;
+    const enc=o=>({kind:o.kind||null,id:o.id||null,upd:o.updated||o.upd||Date.now(),json:JSON.stringify(o)});
+    const dec=d=>{try{return JSON.parse(d.json)}catch(e){return null}};
+    const wrap=sn=>({metadata:sn.metadata,docs:sn.docs.map(x=>({id:x.id,metadata:x.metadata,data:()=>dec(x.data())}))});
+    const put=(ref,o)=>{ref.set(enc(o)).catch(e=>console.warn('opslaan',e));return Promise.resolve()};
+    return{
+      collection:n=>({onSnapshot:(ok,err)=>fs.collection(n).onSnapshot(sn=>ok(wrap(sn)),err)}),
+      doc:p=>({set:o=>put(fs.doc(p),o),delete:()=>{fs.doc(p).delete().catch(()=>{});return Promise.resolve()}}),
+      merge:async(p,local,base,fn)=>{const ref=fs.doc(p);
+        if(!navigator.onLine){put(ref,local);return local}
+        try{return await Promise.race([fs.runTransaction(async tx=>{const sn=await tx.get(ref);const server=sn.exists?dec(sn.data()):null;const out=fn(server,local,base);tx.set(ref,enc(out));return out}),new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),8000))])}
+        catch(e){put(ref,local);return local}}
+    }
+  })();
+  window.__fbdb.catch(e=>console.warn('Firebase niet beschikbaar, lokaal opslaan',e));
+})();
+</script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -519,7 +551,8 @@ const queue=new Map(),busy=new Set();
 let DEV_FILL=(()=>{try{return localStorage.getItem('darts.dev')==='1'}catch(e){return false}})(); // testmodus: fictief invullen (aan/uit op de startpagina)
 const CFG_KEY='darts.settings.v1',CFG0={feeS:'',feeK:'',ln:'6',lf:'bo',tv:false,pzW:'30',pzW2:'20',pzL:'15',pzL2:'10',pzF:'10',pzM:'120'};
 function cfgGet(){try{return{...CFG0,...JSON.parse(localStorage.getItem(CFG_KEY)||'{}')}}catch(e){return{...CFG0}}}
-function cfgSet(c){try{localStorage.setItem(CFG_KEY,JSON.stringify(c));return true}catch(e){return false}}
+function cfgUpd0(){try{return+(localStorage.getItem(CFG_KEY+'.upd')||0)}catch(e){return 0}}
+function cfgSet(c){try{const u=Date.now();localStorage.setItem(CFG_KEY,JSON.stringify(c));localStorage.setItem(CFG_KEY+'.upd',String(u));if(db)db.doc('config/settings').set({kind:'settings',upd:u,v:c}).catch(()=>{});return true}catch(e){return false}}
 function applyCfg(d){if(d.tp!=='ko')return d;const c=cfgGet();Object.assign(d,{ln:c.ln,lf:c.lf,tv:!!c.tv,pzW:c.pzW,pzW2:c.pzW2,pzL:c.pzL,pzL2:c.pzL2,pzF:c.pzF,pzM:c.pzM});d.fee=d.md==='koppel'?c.feeK:c.feeS;return d}
 const setTabs=()=>[['std','Standaardwaarden'],['inv','Invulbladen downloaden'],['hand','Handleiding'],['reg','Reglement toernooien'],['rreg','Reglement ranking'],...(isGuest()?[]:[['adm','Beheerders']])];
 const SET_ICO={std:'⚙',inv:'⤓',hand:'📖',reg:'📋',rreg:'🏆',adm:'👤'};
@@ -678,16 +711,30 @@ function defDraft(t){return{tp:t||'ko',nm:'',st:'501',lg:t==='comp'?'5':'3',pr:'
 function loadLocal(){try{events=JSON.parse(localStorage.getItem(LS)||'{}')||{}}catch(e){events={}}}
 function saveLocal(){try{localStorage.setItem(LS,JSON.stringify(events))}catch(e){}}
 function save(ev){ev.updated=Date.now();if(!db)ev._unsynced=true;events[ev.id]=ev;saveLocal();if(db){queue.set(ev.id,ev);flush(ev.id)}}
-async function flush(id){if(busy.has(id)||!queue.has(id))return;const ev=clone(queue.get(id));queue.delete(id);delete ev._unsynced;busy.add(id);try{await db.doc('events/'+id).set(ev)}catch(e){toast('Online opslaan mislukt, lokaal bewaard')}busy.delete(id);flush(id)}
+const baseEv={};
+function mergeEv(server,local,base){if(!server||!base)return local;const J=JSON.stringify,out=clone(server);
+  for(const k of Object.keys(local))if(k!=='matches'&&J(local[k])!==J(base[k]))out[k]=clone(local[k]);
+  for(const k of Object.keys(base))if(!(k in local))delete out[k];
+  const bm=new Map((base.matches||[]).map(m=>[m.id,m])),lm=new Map((local.matches||[]).map(m=>[m.id,m]));
+  const ids=a=>J((a||[]).map(m=>m.id));
+  if(ids(local.matches)!==ids(base.matches)&&ids(server.matches)===ids(base.matches))out.matches=clone(local.matches);
+  else out.matches=(out.matches||[]).map(m=>{const l=lm.get(m.id),b=bm.get(m.id);if(!l)return m;if(!b)return clone(l);const o={...m};
+    for(const k of new Set([...Object.keys(l),...Object.keys(b)]))if(J(l[k])!==J(b[k])){if(k in l)o[k]=clone(l[k]);else delete o[k]}return o});
+  try{if(out.fmt==='pool'||out.type==='ko')propagate(out)}catch(e){}
+  out.updated=Date.now();return out}
+async function flush(id){if(busy.has(id)||!queue.has(id))return;const ev=clone(queue.get(id));queue.delete(id);delete ev._unsynced;busy.add(id);
+  try{if(db.merge){const out=await db.merge('events/'+id,ev,baseEv[id],mergeEv);if(out){baseEv[id]=clone(out);if(!queue.has(id)){events[id]=out;saveLocal();render(true)}}}else await db.doc('events/'+id).set(ev)}catch(e){toast('Online opslaan mislukt, lokaal bewaard')}busy.delete(id);flush(id)}
 async function removeEv(id){delete events[id];saveLocal();if(db){try{await db.doc('events/'+id).delete()}catch(e){}}}
 async function initDb(){
-  if(!window.claude?.use)return;
-  let d=null;try{d=await window.claude.use('db')}catch(e){}
+  let d=null;
+  if(window.claude?.use){try{d=await window.claude.use('db')}catch(e){}}
+  else if(window.__fbdb){try{d=await window.__fbdb}catch(e){d=null}}
+  else return;
   if(!d){setStatus();return}
   db=d;let first=true;
   try{db.collection('events').onSnapshot(snap=>{
     if(snap.metadata?.fromCache&&!snap.docs.length)return;
-    const next={};snap.docs.forEach(x=>{const v=x.data();if(v&&v.id)next[v.id]=clone(v)});
+    const next={};snap.docs.forEach(x=>{const v=x.data();if(v&&v.id){next[v.id]=clone(v);if(!x.metadata?.hasPendingWrites)baseEv[v.id]=clone(v)}});
     if(first&&!snap.metadata?.fromCache){first=false;for(const ev of Object.values(events))if(ev._unsynced&&!next[ev.id]){next[ev.id]=ev;queue.set(ev.id,ev);flush(ev.id)}}
     for(const id of queue.keys())next[id]=events[id];
     for(const id of busy)if(events[id])next[id]=events[id];
@@ -695,11 +742,13 @@ async function initDb(){
   },()=>{online=false;setStatus()})}catch(e){}
   let ufirst=true;
   try{db.collection('config').onSnapshot(snap=>{if(snap.metadata?.fromCache)return;
+    const cf=snap.docs.map(x=>x.data()).find(x=>x&&x.kind==='settings');
+    if(cf&&cf.v&&(cf.upd||0)>cfgUpd0()){try{localStorage.setItem(CFG_KEY,JSON.stringify(cf.v));localStorage.setItem(CFG_KEY+'.upd',String(cf.upd))}catch(e){}if(view.name==='settings'&&!document.activeElement?.closest?.('#app form'))render()}
     const v=snap.docs.map(x=>x.data()).find(x=>x&&x.kind==='users');
     if(!v||(ufirst&&(usersDoc.upd||0)>(v.upd||0))){ufirst=false;db.doc('config/users').set(clone(usersDoc)).catch(()=>{});return}
     ufirst=false;usersIn(v)},()=>{})}catch(e){}
 }
-function setStatus(){const s=$('#savest');if(s)s.textContent=online?'Alles wordt online bewaard bij deze pagina.':'Gegevens worden bewaard in deze browser.'}
+function setStatus(){const s=$('#savest');if(s)s.textContent=online?(db?.merge?'Alles wordt online gedeeld met alle apparaten.':'Alles wordt online bewaard bij deze pagina.'):'Gegevens worden bewaard in deze browser.'}
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2200)}
 
 /* ---------- helpers ---------- */
@@ -958,7 +1007,7 @@ function champion(ev){
 /* ---------- views ---------- */
 function rankBlock(list){const l=list.filter(e=>e.fmt==='rank');
   const card=r=>{const ns=rankNights(r),done=ns.filter(n=>n.finished).length,st=rankStand(r),N=r.set.nights;
-    return`<div class="evw"><button class="trash" data-a="delev" data-id="${esc(r.id)}" aria-label="${esc(r.name)} verwijderen" title="Verwijderen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></button><button class="evc" data-a="open" data-id="${esc(r.id)}"><span class="tag c">${r.set.mode==='koppel'?'Koppel ranking':'Single ranking'}</span><b>${esc(r.name)}</b><span class="mut">${done} van ${N||'?'} speelavonden gespeeld</span>${N?`<span class="prog"><i style="width:${Math.min(100,Math.round(done/N*100))}%"></i></span>`:''}${st.length?`<span class="rtop">${st.slice(0,3).map((x,i)=>`<span class="rt">${(p=>`<span class="rtt" title="Plaats ${p}">${trophy(p===1?1:p===2?0:3)}</span>`)(st.findIndex(y=>y.tot===x.tot&&y.all===x.all)+1)}<span>${esc(x.name)}</span><b>${x.tot}</b></span>`).join('')}</span>`:'<span>Nog geen punten</span>'}</button></div>`};
+    return`<div class="evw"><button class="trash" data-a="delev" data-id="${esc(r.id)}" aria-label="${esc(r.name)} verwijderen" title="Verwijderen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></button><button class="evc" data-a="open" data-id="${esc(r.id)}"><span class="tag c">${r.set.mode==='koppel'?'Koppel ranking':'Single ranking'}</span><b>${esc(r.name)}</b>${r.by?`<span class="evby">aangemaakt door ${esc(r.by)}</span>`:''}<span class="mut">${done} van ${N||'?'} speelavonden gespeeld</span>${N?`<span class="prog"><i style="width:${Math.min(100,Math.round(done/N*100))}%"></i></span>`:''}${st.length?`<span class="rtop">${st.slice(0,3).map((x,i)=>`<span class="rt">${(p=>`<span class="rtt" title="Plaats ${p}">${trophy(p===1?1:p===2?0:3)}</span>`)(st.findIndex(y=>y.tot===x.tot&&y.all===x.all)+1)}<span>${esc(x.name)}</span><b>${x.tot}</b></span>`).join('')}</span>`:'<span>Nog geen punten</span>'}</button></div>`};
   return`<section class="blk c"><div class="blk-h"><h2>Ranking</h2><button data-a="rnew">+ Nieuwe ranking</button></div><div class="blk-l">${l.length?l.map(card).join(''):'<p class="none">Nog geen rankings.</p>'}</div></section>`}
 function homeHTML(){
   const list=Object.values(events).sort((a,b)=>(b.created||0)-(a.created||0));
@@ -967,7 +1016,7 @@ function homeHTML(){
     const row=(t,v)=>`<span class="fr"><span>${t}</span><b>${v}</b></span>`;
     return`<span class="fin">${row('Winnaar toernooi',w?nm(w.w):'–')}${l?row('Winnaar verliezersronde',nm(l.w)):''}${row("Winnaar 180's",mn?`${all.filter(o=>o.n===mn).map(o=>esc(o.p)).join(', ')} <small>(${mn}×)</small>`:'–')}${row('Hoogste finish',mf?`${all.filter(o=>o.hf===mf).map(o=>esc(o.p)).join(', ')} <small style="color:#e3b341">(${mf})</small>`:'–')}</span>`};
   const card=ev=>{const r=real(ev),d=r.filter(m=>m.status==='done').length,ch=ev.fmt==='pool'?null:champion(ev),lead=ev.type==='comp'&&d&&ev.fmt!=='club'?(ev.fmt==='team'?teamStand(ev)[0]?.name:standings(ev)[0]?.name):null;
-    return`<div class="evw"><button class="trash" data-a="delev" data-id="${esc(ev.id)}" aria-label="${esc(ev.name)} verwijderen" title="Verwijderen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></button><button class="evc" data-a="open" data-id="${esc(ev.id)}"><span class="tag ${ev.type==='comp'?'c':''}">${ev.type==='ko'?(ev.set.mode==='koppel'?'Koppel toernooi':'Single toernooi'):'Competitie'}</span><b>${esc(ev.name)}</b>${ev.fmt==='pool'&&ev.finished?`<span class="mut">${esc(ev.date)} · ${ev.players.length} ${unit(ev)} · afgerond</span>${fin(ev)}</button></div>`:`<span class="mut">${esc(ev.date)} · ${ev.fmt==='club'?`${HOME} · ${ev.matches.length} ${ev.matches.length===1?'wedstrijd':'wedstrijden'} · ${clubTotals(ev).PV} punten`:`${ev.players.length} ${ev.fmt==='team'?'teams':unit(ev)} · ${ev.set.start}${ev.fmt==='team'?' · 9 onderdelen':' · '+LF(ev,ev.set.legs)}`}</span><span class="prog"><i style="width:${r.length?Math.round(d/r.length*100):0}%"></i></span><span>${d} van ${r.length} wedstrijden gespeeld${ch?` · winnaar <b style="font-size:16px;font-family:inherit">${esc(ch)}</b>`:lead?` · koploper ${esc(lead)}`:''}</span></button></div>`}`};
+    return`<div class="evw"><button class="trash" data-a="delev" data-id="${esc(ev.id)}" aria-label="${esc(ev.name)} verwijderen" title="Verwijderen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></button><button class="evc" data-a="open" data-id="${esc(ev.id)}"><span class="tag ${ev.type==='comp'?'c':''}">${ev.type==='ko'?(ev.set.mode==='koppel'?'Koppel toernooi':'Single toernooi'):'Competitie'}</span><b>${esc(ev.name)}</b>${ev.by?`<span class="evby">aangemaakt door ${esc(ev.by)}</span>`:''}${ev.fmt==='pool'&&ev.finished?`<span class="mut">${esc(ev.date)} · ${ev.players.length} ${unit(ev)} · afgerond</span>${fin(ev)}</button></div>`:`<span class="mut">${esc(ev.date)} · ${ev.fmt==='club'?`${HOME} · ${ev.matches.length} ${ev.matches.length===1?'wedstrijd':'wedstrijden'} · ${clubTotals(ev).PV} punten`:`${ev.players.length} ${ev.fmt==='team'?'teams':unit(ev)} · ${ev.set.start}${ev.fmt==='team'?' · 9 onderdelen':' · '+LF(ev,ev.set.legs)}`}</span><span class="prog"><i style="width:${r.length?Math.round(d/r.length*100):0}%"></i></span><span>${d} van ${r.length} wedstrijden gespeeld${ch?` · winnaar <b style="font-size:16px;font-family:inherit">${esc(ch)}</b>`:lead?` · koploper ${esc(lead)}`:''}</span></button></div>`}`};
   const block=(t,md,title,btn,none,cls)=>{const l=list.filter(e=>e.type===t&&!e.rankId&&(t!=='ko'||(e.set.mode==='koppel'?'koppel':'single')===md));return`<section class="blk ${cls||''}"><div class="blk-h"><h2>${title}</h2><button data-a="new" data-t="${t}" data-m="${md}">${btn}</button></div><div class="blk-l">${l.length?l.map(card).join(''):`<p class="none">${none}</p>`}</div></section>`};
   return`<div class="blocks b3">${block('ko','single','Single toernooi','+ Nieuw singletoernooi','Nog geen singletoernooien.')}${block('ko','koppel','Koppel toernooi','+ Nieuw koppeltoernooi','Nog geen koppeltoernooien.','k')}${rankBlock(list)}</div><p class="status" id="savest"></p>${isGuest()?'':`<label class="devtg chk" title="Testmodus: knoppen om een toernooi of ranking fictief in te vullen"><input type="checkbox" id="devtg" ${DEV_FILL?'checked':''}><span>Fictief invullen (testen)</span></label>`}`;
 }
@@ -1886,7 +1935,7 @@ function create(){
   if(ko){const sm=summary();if(sm.bad){err=sm.t;return render()}}
   if(ko){const z=draftPz();if(pzSum(z)>100){err='De percentages voor het prijzengeld zijn samen meer dan 100%.';return render()}}
   const set={lf:draft.lf==='ft'?'ft':'bo',fee:feeVal(),feeU:kp?'k':'p',pz:draftPz(),start:+draft.st,legs:+draft.lg,dbo:!!draft.dbo,dr:!!draft.dr};if(ko)Object.assign(set,{mode:kp?'koppel':'single',lanes:+draft.ln||6,pools:poolCount(),pm:+draft.pm,pmx:effMax(),pr:+draft.pr||1,qw:+draft.qw,ql:0,lr:true,legsKo:+draft.lgk,legsKoL:+draft.lgkl,legsSF:{w:draft.sfw==='ko'?null:+draft.sfw,l:draft.sfl==='ko'?null:+draft.sfl},legsF:{w:draft.fw==='ko'?null:+draft.fw,l:draft.fl==='ko'?null:+draft.fl}});
-  const ev={id:uid(),type:draft.tp,name:draft.nm.trim().slice(0,60)||(ko?'Darttoernooi':'Dartcompetitie'),date:new Date().toLocaleDateString('nl-NL',{day:'numeric',month:'long',year:'numeric'}),set,players,matches:[],created:Date.now()};
+  const ev={id:uid(),by:(curUser&&curUser!==GUEST?uname(curUser):'Gast'),type:draft.tp,name:draft.nm.trim().slice(0,60)||(ko?'Darttoernooi':'Dartcompetitie'),date:new Date().toLocaleDateString('nl-NL',{day:'numeric',month:'long',year:'numeric'}),set,players,matches:[],created:Date.now()};
   if(ko&&draft.rk&&events[draft.rk]){const r=events[draft.rk];ev.rankId=draft.rk;ev.night=rankNights(r).length+1;
     const names=[...(draft.rost||[]),...players.flatMap(p=>p.members||[p.name])],seen=new Set();r.roster=[...(r.roster||[]),...names].filter(n=>{const k=String(n).trim().toLowerCase();if(!k||seen.has(k))return false;seen.add(k);return true});save(r)}
   if(ko){ev.fmt='pool';buildPools(ev,order)}else buildComp(ev,order);
@@ -2082,7 +2131,7 @@ addEventListener('keydown',e=>{if(e.target.id==='rnewp'&&e.key==='Enter'){e.prev
 addEventListener('submit',e=>{const f=e.target.id;if(f!=='rnf'&&f!=='rkf'&&f!=='rkreg')return;e.preventDefault();e.stopImmediatePropagation();
   if(f==='rkreg'){const r=events[view.evId];if(!r)return;r.set.reg=$('#rk_reg').value.slice(0,20000);save(r);delete view.regEdit;render();toast('Reglement opgeslagen');return}
   if(f==='rnf'){const nm=$('#rn_nm').value.trim(),md=$('#rn_md').value,n=parseInt($('#rn_n').value)||null;if(!nm){$('#rnerr').textContent='Vul een naam in.';return}
-    const r={id:uid(),type:'rank',fmt:'rank',name:nm.slice(0,60),date:new Date().toLocaleDateString('nl-NL',{day:'numeric',month:'long',year:'numeric'}),set:{mode:md,nights:n,best:8},players:[],matches:[],created:Date.now()};
+    const r={id:uid(),by:(curUser&&curUser!==GUEST?uname(curUser):'Gast'),type:'rank',fmt:'rank',name:nm.slice(0,60),date:new Date().toLocaleDateString('nl-NL',{day:'numeric',month:'long',year:'numeric'}),set:{mode:md,nights:n,best:8},players:[],matches:[],created:Date.now()};
     events[r.id]=r;save(r);go({name:'event',evId:r.id,tab:'avonden'});toast('Ranking aangemaakt');return}
   const r=events[view.evId];if(!r)return;const nm=$('#rk_nm').value.trim();if(nm)r.name=nm.slice(0,60);r.set.nights=parseInt($('#rk_n').value)||null;r.set.best=parseInt($('#rk_b').value)||8;save(r);render();toast('Ranking opgeslagen')},true);
 addEventListener('change',e=>{const tid=e.target.dataset?.wrtxt;if(tid){const ev=events[view.evId],m=ev&&getM(ev,tid);if(!m)return;const v=e.target.value.trim();if(v){m.wrFix=v;wrOther.delete(tid);save(ev);toast(`Schrijver: ${v}`)}else{delete m.wrFix;save(ev)}render();return}

@@ -24,7 +24,9 @@ De app werkt op computer, tablet en telefoon, is te installeren als app en werkt
 - **iPhone/iPad (Safari):** open de link, tik op *Deel* → *Zet op beginscherm*.
 - **Computer (Chrome/Edge):** open de link en klik op het installatie-icoon in de adresbalk.
 
-## Goed om te weten
+## Online gedeeld
 
-De gegevens (toernooien, rankings, gebruikers) worden bewaard in de browser van het apparaat waarop je werkt.
-Open de kabelkrant daarom op hetzelfde apparaat en cast of verbind dat met de tv.
+Alle gegevens (toernooien, rankings, gebruikers en standaardwaarden) worden online opgeslagen in Firebase
+en zijn direct zichtbaar op elk apparaat. Je kunt dus met meerdere telefoons tegelijk uitslagen invoeren,
+terwijl de laptop en de kabelkrant meteen meelopen. Zonder internet werkt de app gewoon door;
+de uitslagen worden verstuurd zodra er weer verbinding is.
