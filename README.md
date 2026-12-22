@@ -30,3 +30,9 @@ Alle gegevens (toernooien, rankings, gebruikers en standaardwaarden) worden onli
 en zijn direct zichtbaar op elk apparaat. Je kunt dus met meerdere telefoons tegelijk uitslagen invoeren,
 terwijl de laptop en de kabelkrant meteen meelopen. Zonder internet werkt de app gewoon door;
 de uitslagen worden verstuurd zodra er weer verbinding is.
+
+## Beveiliging
+
+- Zet nooit wachtwoorden, private keys of geheime API-sleutels in deze repository. Bewaar ze in een `.env`-bestand (staat in `.gitignore`) of, bij GitHub Actions, onder **Settings > Secrets and variables**.
+- `package.json` is een lijst van de gebruikte bibliotheken, zodat Dependabot kan waarschuwen bij een bekend lek. Bijwerken moet ook in de app zelf gebeuren, niet alleen in dat bestand.
+- De `apiKey` van Firebase is een openbaar projectkenmerk en geen geheim. Wie bij de gegevens mag, bepalen de regels van de database.

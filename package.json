@@ -1,0 +1,9 @@
+{
+  "name": "bloemhoftoernooimanager",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Alleen een lijst van de gebruikte bibliotheken, zodat Dependabot waarschuwt bij een lek. De app zelf gebruikt dit bestand niet.",
+  "dependencies": {
+    "firebase": "13.5.1"
+  }
+}
